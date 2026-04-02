@@ -1,0 +1,50 @@
+#!/bin/bash
+DEVICE="/dev/$1"
+MOUNT_POINT="/mnt/sdcard_temp"
+DEST_BASE="{{ nfs_mount_dir }}"
+
+mkdir -p "$MOUNT_POINT"
+
+mount -o ro "$DEVICE" "$MOUNT_POINT"
+if [ $? -ne 0 ]; then
+    echo "Failed to mount $DEVICE"
+    exit 1
+fi
+
+if [ -d "$MOUNT_POINT/DCIM" ]; then
+    echo "DCIM found. Starting organised import..."
+
+    curl -X POST "{{ notify_api_url }}" \
+         -H "Authorization: Bearer {{ notify_api_token }}" \
+         -H "Content-Type: application/json" \
+         -d '{"title": "SD Import Started", "message": "Importing photos from SD card..."}'
+
+    find "$MOUNT_POINT/DCIM" -type f | while read -r FILE; do
+        # Get Year and Month from file modification time (YYYY and MM)
+        YEAR=$(date -r "$FILE" +%Y)
+        MONTH=$(date -r "$FILE" +%m)
+
+        TARGET_DIR="$DEST_BASE/$YEAR/$MONTH"
+
+        # Create the Year/Month directory if it doesn't exist
+        mkdir -p "$TARGET_DIR"
+
+        # Use rsync for the individual file to ensure idempotency and correct permissions
+        # --ignore-existing ensures we don't re-copy if the file is already there
+        rsync -av --ignore-existing --chown={{ immich_uid }}:{{ immich_gid }} "$FILE" "$TARGET_DIR/"
+    done
+
+    curl -X POST "{{ immich_api_url }}/libraries/{{ immich_library_id }}/scan" \
+         -H "Accept: application/json" \
+         -H "x-api-key: {{ immich_api_key }}"
+
+    curl -X POST "{{ notify_api_url }}" \
+         -H "Authorization: Bearer {{ notify_api_token }}" \
+         -H "Content-Type: application/json" \
+         -d '{"title": "SD Import Complete", "message": "Photos successfully organised and synced to Immich"}'
+else
+    echo "No DCIM folder found. Skipping."
+fi
+
+umount "$MOUNT_POINT"
+rmdir "$MOUNT_POINT"

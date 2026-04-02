@@ -1,0 +1,16 @@
+---
+# Storage Setup
+nfs_server_ip: "10.0.0.x"
+nfs_share_path: "/mnt/path/to/share"
+nfs_mount_dir: "/mnt/immich_external"
+immich_uid: "1000"
+immich_gid: "1000"
+
+# Immich API
+immich_api_url: "http://immich.local:2283/api"
+immich_api_key: "your_api_key_here"
+immich_library_id: "your_library_uuid_here"
+
+# Notifications
+notify_api_url: "http://notification.server/send"
+notify_api_token: "your_token_here"

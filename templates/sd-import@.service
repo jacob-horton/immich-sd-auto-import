@@ -1,0 +1,8 @@
+[Unit]
+Description=Import Media from SD Card on %I
+BindsTo=dev-%i.device
+After=dev-%i.device
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/import-media.sh %I

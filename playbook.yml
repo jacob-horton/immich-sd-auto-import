@@ -1,0 +1,58 @@
+---
+- name: Setup SD Card Auto-Importer
+  hosts: importer
+  become: yes
+  vars_files:
+    - config.yml
+
+  tasks:
+    - name: Install required packages (NFS, File Systems, Rsync, Curl)
+      ansible.builtin.apt:
+        name:
+          - nfs-common
+          - rsync
+          - exfat-fuse
+          - exfatprogs
+          - dosfstools
+          - curl
+          - resolvconf
+        state: present
+        update_cache: yes
+
+    - name: Ensure NFS mount directory exists
+      ansible.builtin.file:
+        path: "{{ nfs_mount_dir }}"
+        state: directory
+        mode: '0755'
+
+    - name: Mount TrueNAS NFS Share
+      ansible.posix.mount:
+        src: "{{ nfs_server_ip }}:{{ nfs_share_path }}"
+        path: "{{ nfs_mount_dir }}"
+        opts: rw,sync,hard,intr
+        state: mounted
+        fstype: nfs
+
+    - name: Deploy the import Bash script
+      ansible.builtin.template:
+        src: templates/import-media.sh.j2
+        dest: /usr/local/bin/import-media.sh
+        mode: '0755'
+
+    - name: Deploy the systemd service
+      ansible.builtin.copy:
+        src: templates/sd-import@.service
+        dest: /etc/systemd/system/sd-import@.service
+        mode: '0644'
+
+    - name: Deploy the udev rule for SD cards
+      ansible.builtin.copy:
+        src: templates/99-sd-import.rules
+        dest: /etc/udev/rules.d/99-sd-import.rules
+        mode: '0644'
+
+    - name: Reload systemd daemon and udev rules
+      ansible.builtin.shell: |
+        systemctl daemon-reload
+        udevadm control --reload-rules
+        udevadm trigger
